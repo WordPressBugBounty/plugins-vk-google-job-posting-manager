@@ -1,9 +1,9 @@
 <?php return array(
     'root' => array(
         'name' => 'vektor/vk-google-job-posting-manager',
-        'pretty_version' => '1.4.0',
-        'version' => '1.4.0.0',
-        'reference' => 'd46402a3f9dcb44324b590ec2c8a4812bbe8c62a',
+        'pretty_version' => '1.4.1',
+        'version' => '1.4.1.0',
+        'reference' => '8c74af95e1c773772aa18e071a830a4f3ab4a1fc',
         'type' => 'library',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -20,9 +20,9 @@
             'dev_requirement' => false,
         ),
         'vektor/vk-google-job-posting-manager' => array(
-            'pretty_version' => '1.4.0',
-            'version' => '1.4.0.0',
-            'reference' => 'd46402a3f9dcb44324b590ec2c8a4812bbe8c62a',
+            'pretty_version' => '1.4.1',
+            'version' => '1.4.1.0',
+            'reference' => '8c74af95e1c773772aa18e071a830a4f3ab4a1fc',
             'type' => 'library',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

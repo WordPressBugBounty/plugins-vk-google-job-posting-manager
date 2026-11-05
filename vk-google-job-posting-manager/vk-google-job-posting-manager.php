@@ -7,7 +7,7 @@
  * Author URI:      https://www.vektor-inc.co.jp
  * Text Domain:     vk-google-job-posting-manager
  * Domain Path:     /languages
- * Version:         1.4.0
+ * Version:         1.4.1
  * Requires at least: 6.7
  * License:         GPLv2 or later
  * License URI:     https://www.gnu.org/licenses/gpl-2.0.html
@@ -502,7 +502,14 @@ function vgjpm_print_jsonLD_in_footer() {
 		return;
 	}
 
-	$post_id       = get_the_ID();
+	$post_id = get_the_ID();
+
+	// Skip output unless the viewer may see this post (status / password).
+	// 閲覧者がこの投稿を見られない場合（ステータス・パスワード）は出力しない。
+	if ( ! vgjpm_can_view_job_post( $post_id ) ) {
+		return;
+	}
+
 	$custom_fields = vgjpm_get_custom_fields( $post_id );
 	$json_ld       = vgjpm_generate_jsonLD( $custom_fields );
 	if ( $json_ld ) {

@@ -7,7 +7,7 @@
  * Author URI:      https://www.vektor-inc.co.jp
  * Text Domain:     vk-google-job-posting-manager
  * Domain Path:     /languages
- * Version:         1.4.1
+ * Version:         1.4.3
  * Requires at least: 6.7
  * License:         GPLv2 or later
  * License URI:     https://www.gnu.org/licenses/gpl-2.0.html
@@ -313,6 +313,11 @@ function vgjpm_render_form_input( $common_customfields ) {
 			foreach ( $value['options'] as $option_value => $option_label ) {
 
 				$saved = isset( $options[ $key ] ) ? $options[ $key ] : '';
+
+				// 通貨が未保存のときだけ、言語に応じた初期値を選択状態にする。
+				if ( 'vkjp_currency' === $key && empty( $saved ) ) {
+					$saved = vgjpm_get_initial_currency( '', $saved, $value['options'] );
+				}
 
 				if ( $saved == $option_value ) {
 					$selected = ' selected="selected"';

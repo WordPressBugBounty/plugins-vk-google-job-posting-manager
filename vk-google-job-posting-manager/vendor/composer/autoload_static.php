@@ -22,7 +22,9 @@ class ComposerStaticInit5e160ce8c85e6631f91e18c498c26548
 
     public static $classMap = array (
         'Alcohol\\ISO4217' => __DIR__ . '/..' . '/alcohol/iso4217/ISO4217.php',
-        'Alcohol\\ISO4217Test' => __DIR__ . '/..' . '/alcohol/iso4217/ISO4217Test.php',
+        'Alcohol\\ISO4217\\Exception' => __DIR__ . '/..' . '/alcohol/iso4217/ISO4217/Exception.php',
+        'Alcohol\\ISO4217\\Exception\\DomainException' => __DIR__ . '/..' . '/alcohol/iso4217/ISO4217/Exception/DomainException.php',
+        'Alcohol\\ISO4217\\Exception\\OutOfBoundsException' => __DIR__ . '/..' . '/alcohol/iso4217/ISO4217/Exception/OutOfBoundsException.php',
         'Composer\\InstalledVersions' => __DIR__ . '/..' . '/composer/InstalledVersions.php',
     );
 

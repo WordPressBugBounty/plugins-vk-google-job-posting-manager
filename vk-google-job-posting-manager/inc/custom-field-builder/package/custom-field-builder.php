@@ -15,7 +15,7 @@ if ( ! class_exists( 'VK_Custom_Field_Builder' ) ) {
 
 	class VK_Custom_Field_Builder {
 
-		public static $version = '0.2.4';
+		public static $version = '0.2.5';
 
 		// define( 'Bill_URL', get_template_directory_uri() );
 		public static function init() {
@@ -124,7 +124,7 @@ if ( ! class_exists( 'VK_Custom_Field_Builder' ) ) {
 			}
 			if ( isset( $_POST['noncename__fields'] ) && null !== $posted_value ) {
 				$noncename__fields = sanitize_text_field( wp_unslash( $_POST['noncename__fields'] ) );
-				if ( ! wp_verify_nonce( $noncename__fields, wp_create_nonce( __FILE__ ) ) ) {
+				if ( ! wp_verify_nonce( $noncename__fields, 'vk_custom_field_builder' ) ) {
 					return $value;
 				}
 				if ( isset( $type ) && $type == 'textarea' ) {
@@ -149,7 +149,9 @@ if ( ! class_exists( 'VK_Custom_Field_Builder' ) ) {
 		*/
 		public static function form_table( $custom_fields_array, $befor_items = '', $echo = true, $options = array() ) {
 
-			wp_nonce_field( wp_create_nonce( __FILE__ ), 'noncename__fields' );
+			// アクション名は save_cf_value() の wp_verify_nonce() と同じ固定文字列にすること。
+			// 時刻で変わる値をアクション名にすると、発行から 12 時間の区切りを跨いだ保存が通らなくなる.
+			wp_nonce_field( 'vk_custom_field_builder', 'noncename__fields' );
 
 			global $post;
 			global $vgjpm_custom_field_builder_url;
@@ -367,7 +369,7 @@ if ( ! class_exists( 'VK_Custom_Field_Builder' ) ) {
 			$noncename__fields = isset( $_POST['noncename__fields'] ) ? sanitize_text_field( wp_unslash( $_POST['noncename__fields'] ) ) : null;
 
 			// nonce を確認し、値が書き換えられていれば、何もしない（CSRF対策）
-			if ( ! wp_verify_nonce( $noncename__fields, wp_create_nonce( __FILE__ ) ) ) {
+			if ( ! wp_verify_nonce( $noncename__fields, 'vk_custom_field_builder' ) ) {
 				return;
 			}
 
@@ -376,9 +378,18 @@ if ( ! class_exists( 'VK_Custom_Field_Builder' ) ) {
 				return;
 			}
 
+			if ( ! $post instanceof WP_Post ) {
+				return;
+			}
+
+			// 権限の確認（この投稿を編集できるユーザーだけが保存できる）.
+			if ( ! current_user_can( 'edit_post', $post->ID ) ) {
+				return;
+			}
+
 			foreach ( $custom_fields_array as $key => $value ) {
 
-				$field_value = null;
+				$field_value = '';
 				// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Value is sanitized below.
 				if ( isset( $_POST[ $key ] ) ) {
 					$field_value = wp_unslash( $_POST[ $key ] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized below.
@@ -387,10 +398,10 @@ if ( ! class_exists( 'VK_Custom_Field_Builder' ) ) {
 
 				// データが空だったら入れる
 				if ( get_post_meta( $post->ID, $key ) == '' ) {
-					add_post_meta( $post->ID, $key, $field_value, true );
+					add_post_meta( $post->ID, $key, wp_slash( $field_value ), true );
 					// 今入ってる値と違ってたらアップデートする
 				} elseif ( $field_value != get_post_meta( $post->ID, $key, true ) ) {
-					update_post_meta( $post->ID, $key, $field_value );
+					update_post_meta( $post->ID, $key, wp_slash( $field_value ) );
 					// 入力がなかったら消す
 				} elseif ( $field_value == '' ) {
 					delete_post_meta( $post->ID, $key, get_post_meta( $post->ID, $key, true ) );
@@ -398,6 +409,13 @@ if ( ! class_exists( 'VK_Custom_Field_Builder' ) ) {
 			} // foreach ($custom_fields_all_array as $key => $value) {
 		}
 
+		/**
+		 * 送信された値を、項目の種類（type）に合わせて整える.
+		 *
+		 * @param string|array $field_value  送信された値（チェックボックスは配列）.
+		 * @param array        $field_config 項目の設定（type などを持つ配列）.
+		 * @return string|array 整えた値（配列で送信された場合は配列）.
+		 */
 		private static function sanitize_field_value( $field_value, $field_config ) {
 			if ( is_array( $field_value ) ) {
 				return array_map( 'sanitize_text_field', $field_value );
@@ -412,9 +430,71 @@ if ( ! class_exists( 'VK_Custom_Field_Builder' ) ) {
 					return wp_kses_post( $field_value );
 				case 'url':
 					return esc_url_raw( $field_value );
+				case 'image':
+					return self::sanitize_image_value( $field_value );
 				default:
 					return sanitize_text_field( $field_value );
 			}
+		}
+
+		/**
+		 * 画像フィールドの値を整える.
+		 *
+		 * 数値は添付 ID として、http / https の URL は esc_url_raw で整えて残し、それ以外は空文字にする.
+		 * 投稿メタの登録（register_post_meta）の sanitize_callback からも呼ばれ、保存時に重ねて通るため、整えた値をもう一度通しても変わらないこと.
+		 *
+		 * @param mixed $value 整える値.
+		 * @return string 添付 ID（正の整数の文字列）か URL. どちらでもなければ空文字.
+		 */
+		public static function sanitize_image_value( $value ) {
+			// 配列などの文字列にできない値は保存しない.
+			if ( ! is_scalar( $value ) ) {
+				return '';
+			}
+
+			// 数値は添付 ID として保存する（0 は空）.
+			if ( is_numeric( $value ) ) {
+				$image_id = absint( $value );
+				return $image_id ? (string) $image_id : '';
+			}
+
+			return self::sanitize_image_url( $value );
+		}
+
+		/**
+		 * 画像フィールドに送信された、添付 ID ではない値を URL として整える.
+		 *
+		 * 画面から画像を選ぶと添付 ID が保存されるが、REST API やインポートで画像の URL を保存している投稿もある.
+		 * その投稿を更新しても値が消えないよう、http / https の URL だけを残す.
+		 *
+		 * @param string $field_value 送信された値.
+		 * @return string 整えた URL. http / https の URL でない値と、制御文字を含む値は空文字.
+		 */
+		private static function sanitize_image_url( $field_value ) {
+			$image_url = trim( (string) $field_value );
+
+			// 制御文字を含む値は保存しない（esc_url_raw が取り除くため、検査した URL と保存される URL がずれる）.
+			if ( preg_match( '/[\x00-\x1F\x7F]/', $image_url ) ) {
+				return '';
+			}
+
+			// スキームが http / https で、ホスト名がある URL だけを受け付ける（javascript: や、ただの文字列は保存しない）.
+			$url_parts = wp_parse_url( $image_url );
+			if ( ! is_array( $url_parts ) || empty( $url_parts['host'] ) || empty( $url_parts['scheme'] ) ) {
+				return '';
+			}
+			if ( ! in_array( strtolower( $url_parts['scheme'] ), array( 'http', 'https' ), true ) ) {
+				return '';
+			}
+
+			// 整えたあとの URL にもホスト名が残っていることを確かめる（esc_url_raw が取り除く文字だけのホスト名は保存しない）.
+			$sanitized_url   = esc_url_raw( $image_url, array( 'http', 'https' ) );
+			$sanitized_parts = wp_parse_url( $sanitized_url );
+			if ( ! is_array( $sanitized_parts ) || empty( $sanitized_parts['host'] ) ) {
+				return '';
+			}
+
+			return $sanitized_url;
 		}
 
 		private static function get_allowed_form_html() {

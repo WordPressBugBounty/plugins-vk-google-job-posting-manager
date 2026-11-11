@@ -7,6 +7,8 @@ $baseDir = dirname($vendorDir);
 
 return array(
     'Alcohol\\ISO4217' => $vendorDir . '/alcohol/iso4217/ISO4217.php',
-    'Alcohol\\ISO4217Test' => $vendorDir . '/alcohol/iso4217/ISO4217Test.php',
+    'Alcohol\\ISO4217\\Exception' => $vendorDir . '/alcohol/iso4217/ISO4217/Exception.php',
+    'Alcohol\\ISO4217\\Exception\\DomainException' => $vendorDir . '/alcohol/iso4217/ISO4217/Exception/DomainException.php',
+    'Alcohol\\ISO4217\\Exception\\OutOfBoundsException' => $vendorDir . '/alcohol/iso4217/ISO4217/Exception/OutOfBoundsException.php',
     'Composer\\InstalledVersions' => $vendorDir . '/composer/InstalledVersions.php',
 );

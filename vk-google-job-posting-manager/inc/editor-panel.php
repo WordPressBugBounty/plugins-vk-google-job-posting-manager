@@ -90,7 +90,6 @@ function vgjpm_register_panel_meta() {
 		'vkjp_applicantLocationRequirements_name',
 		'vkjp_name',
 		'vkjp_sameAs',
-		'vkjp_logo',
 		'vkjp_postalCode',
 		'vkjp_addressCountry',
 		'vkjp_addressRegion',
@@ -113,6 +112,16 @@ function vgjpm_register_panel_meta() {
 		'vkjp_directApply',
 	);
 
+	// 会社ロゴは、クラシックエディターの画像欄と同じ規則（添付 ID か http / https の URL）で整える。
+	// update_post_meta() の中でも走るため、sanitize_text_field だと URL の「%20」などが消える。
+	// 他のプラグインが、このメソッドの無い古いクラスを先に読み込んでいる場合は、従来の整え方にする。
+	// The logo uses the same rule as the image field of the classic editor (attachment ID or http / https URL).
+	// sanitize_text_field would remove "%20" and other percent-encoded characters from URLs, because the callback also runs inside update_post_meta().
+	// Another plugin may have loaded an older copy of the class without this method, so fall back to the previous callback in that case.
+	$logo_sanitize_callback = method_exists( 'VK_Custom_Field_Builder', 'sanitize_image_value' )
+		? array( 'VK_Custom_Field_Builder', 'sanitize_image_value' )
+		: 'sanitize_text_field';
+
 	foreach ( $post_types as $post_type ) {
 
 		// Strip job posting fields from the REST response for viewers who may not see the post.
@@ -133,6 +142,20 @@ function vgjpm_register_panel_meta() {
 				)
 			);
 		}
+
+		// 会社ロゴを、画像欄と同じ規則で登録する。
+		// Register the logo field with the same rule as the image field.
+		register_post_meta(
+			$post_type,
+			'vkjp_logo',
+			array(
+				'type'              => 'string',
+				'single'            => true,
+				'show_in_rest'      => true,
+				'sanitize_callback' => $logo_sanitize_callback,
+				'auth_callback'     => $auth_callback,
+			)
+		);
 
 		// Register description field with wp_kses_post sanitizer.
 		// description フィールドは HTML を許可するため wp_kses_post でサニタイズする。
@@ -290,6 +313,32 @@ function vgjpm_enqueue_editor_panel() {
 		);
 	}
 
+	// 通貨が未設定のときの初期値（言語に対応する通貨）と、共通設定の通貨。
+	// Default currency for unset state, and the common-settings currency.
+	$currency_map = array();
+	foreach ( $currencies as $c ) {
+		$currency_map[ $c['value'] ] = $c['label'];
+	}
+	$common_options   = vgjpm_get_common_field_options();
+	$common_currency  = isset( $common_options['vkjp_currency'] ) && is_string( $common_options['vkjp_currency'] ) ? $common_options['vkjp_currency'] : '';
+	$default_currency = vgjpm_get_default_currency( apply_filters( 'vgjpm_currency_options', $currency_map ) );
+
+	// Add an empty choice when an unset currency is shown as empty; without it, the first currency (UAE Dirham) is shown although nothing is saved.
+	// It is not added when the language default (JPY) is shown, because choosing it would switch back to JPY.
+	// Keep this condition in line with the shown value in src/editor-panel/index.js ( commonCurrency ? '' : defaultCurrency ).
+	// 未設定の通貨を空として表示する場合だけ、空の選択肢を足す（無いと、何も保存されていないのに先頭の通貨 UAE Dirham が表示される）。
+	// 言語に応じた初期値（JPY）を表示する場合は足さない（選んでも JPY の表示に戻るため）。
+	// この条件は src/editor-panel/index.js の表示値の式（commonCurrency ? '' : defaultCurrency）とそろえること。
+	if ( '' !== $common_currency || '' === $default_currency ) {
+		array_unshift(
+			$currencies,
+			array(
+				'value' => '',
+				'label' => '—',
+			)
+		);
+	}
+
 	// Pass i18n strings and field options to JavaScript.
 	// i18n文字列とフィールドオプションをJavaScriptに渡す。
 	wp_localize_script(
@@ -347,6 +396,8 @@ function vgjpm_enqueue_editor_panel() {
 				'otherType'           => __( 'OTHER', 'vk-google-job-posting-manager' ),
 			),
 			'currencies' => $currencies,
+			'defaultCurrency' => $default_currency,
+			'commonCurrency'  => $common_currency,
 		)
 	);
 }

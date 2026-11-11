@@ -11,28 +11,35 @@ declare(strict_types=1);
 
 namespace Alcohol;
 
+use Alcohol\ISO4217\Exception\DomainException;
+use Alcohol\ISO4217\Exception\OutOfBoundsException;
+
 /**
  * A library providing ISO 4217 data.
+ *
+ * @phpstan-type Currency array{name: string, alpha3: string, numeric: string, exp: int, country: string|string[]}
+ *
+ * @implements \IteratorAggregate<int, Currency>
  */
-final class ISO4217
+final class ISO4217 implements \Countable, \IteratorAggregate
 {
     /**
      * @api
      *
-     * @throws \OutOfBoundsException
+     * @throws OutOfBoundsException
      *
-     * @return array{name: string, alpha3: string, numeric: string, exp: int, country: string|string[]}
+     * @return Currency
      */
     public function getByCode(string $code): array
     {
         foreach ($this->currencies as $currency) {
-            if (0 === strcasecmp($code, $currency['alpha3']) ||
-                0 === strcasecmp($code, $currency['numeric'])) {
+            if (0 === strcasecmp($code, $currency['alpha3'])
+                || 0 === strcasecmp($code, $currency['numeric'])) {
                 return $currency;
             }
         }
 
-        throw new \OutOfBoundsException('ISO 4217 does not contain: '.$code);
+        throw new OutOfBoundsException('ISO 4217 does not contain: '.$code);
     }
 
     /**
@@ -40,14 +47,15 @@ final class ISO4217
      *
      * @uses ::getByCode()
      *
-     * @throws \DomainException
+     * @throws DomainException
+     * @throws OutOfBoundsException
      *
-     * @return array{name: string, alpha3: string, numeric: string, exp: int, country: string|string[]}
+     * @return Currency
      */
     public function getByAlpha3(string $alpha3): array
     {
-        if (0 === preg_match('/^[a-zA-Z]{3}$/', $alpha3)) {
-            throw new \DomainException('Not a valid alpha3: '.$alpha3);
+        if (0 === preg_match('/^[a-zA-Z]{3}\z/', $alpha3)) {
+            throw new DomainException('Not a valid alpha3: '.$alpha3);
         }
 
         return $this->getByCode($alpha3);
@@ -58,17 +66,50 @@ final class ISO4217
      *
      * @uses ::getByCode()
      *
-     * @throws \DomainException
+     * @throws DomainException
+     * @throws OutOfBoundsException
      *
-     * @return array{name: string, alpha3: string, numeric: string, exp: int, country: string|string[]}
+     * @return Currency
      */
     public function getByNumeric(string $numeric): array
     {
-        if (0 === preg_match('/^[0-9]{3}$/', $numeric)) {
-            throw new \DomainException('Not a valid numeric: '.$numeric);
+        if (0 === preg_match('/^[0-9]{3}\z/', $numeric)) {
+            throw new DomainException('Not a valid numeric: '.$numeric);
         }
 
         return $this->getByCode($numeric);
+    }
+
+    /**
+     * Returns every currency used in the country with the given ISO 3166-1 alpha2 code.
+     *
+     * @api
+     *
+     * @throws DomainException
+     * @throws OutOfBoundsException
+     *
+     * @return non-empty-list<Currency>
+     */
+    public function getByCountry(string $alpha2): array
+    {
+        if (0 === preg_match('/^[a-zA-Z]{2}\z/', $alpha2)) {
+            throw new DomainException('Not a valid alpha2: '.$alpha2);
+        }
+
+        $needle = strtoupper($alpha2);
+        $matches = [];
+
+        foreach ($this->currencies as $currency) {
+            if (in_array($needle, (array) $currency['country'], true)) {
+                $matches[] = $currency;
+            }
+        }
+
+        if ([] === $matches) {
+            throw new OutOfBoundsException('ISO 4217 does not contain a currency for: '.$alpha2);
+        }
+
+        return $matches;
     }
 
     /**
@@ -76,7 +117,7 @@ final class ISO4217
      *
      * @uses ::$currencies
      *
-     * @return array{name: string, alpha3: string, numeric: string, exp: int, country: string|string[]}[]
+     * @return list<Currency>
      */
     public function getAll(): array
     {
@@ -84,9 +125,33 @@ final class ISO4217
     }
 
     /**
+     * @api
+     *
+     * @see \Countable
+     */
+    public function count(): int
+    {
+        return count($this->currencies);
+    }
+
+    /**
+     * @api
+     *
+     * @see \IteratorAggregate
+     *
+     * @return \Generator<int, Currency>
+     */
+    public function getIterator(): \Generator
+    {
+        foreach ($this->currencies as $currency) {
+            yield $currency;
+        }
+    }
+
+    /**
      * @internal
      *
-     * @var array{name: string, alpha3: string, numeric: string, exp: int, country: string|string[]}[]
+     * @var list<Currency>
      */
     private array $currencies = [
         [
@@ -116,16 +181,6 @@ final class ISO4217
             'numeric' => '051',
             'exp' => 2,
             'country' => 'AM',
-        ],
-        [
-            'name' => 'Netherlands Antillean Guilder',
-            'alpha3' => 'ANG',
-            'numeric' => '532',
-            'exp' => 2,
-            'country' => [
-                'CW',
-                'SX',
-            ],
         ],
         [
             'name' => 'Angolan Kwanza',
@@ -191,13 +246,6 @@ final class ISO4217
             'numeric' => '050',
             'exp' => 2,
             'country' => 'BD',
-        ],
-        [
-            'name' => 'Bulgarian Lev',
-            'alpha3' => 'BGN',
-            'numeric' => '975',
-            'exp' => 2,
-            'country' => 'BG',
         ],
         [
             'name' => 'Bahraini Dinar',
@@ -270,7 +318,10 @@ final class ISO4217
             'alpha3' => 'BYN',
             'numeric' => '933',
             'exp' => 2,
-            'country' => 'BY',
+            'country' => [
+                'AQ',
+                'BY',
+            ],
         ],
         [
             'name' => 'Belize Dollar',
@@ -330,13 +381,6 @@ final class ISO4217
             'numeric' => '188',
             'exp' => 2,
             'country' => 'CR',
-        ],
-        [
-            'name' => 'Cuban Convertible Peso',
-            'alpha3' => 'CUC',
-            'numeric' => '931',
-            'exp' => 2,
-            'country' => 'CU',
         ],
         [
             'name' => 'Cuban Peso',
@@ -422,6 +466,7 @@ final class ISO4217
                 'AT',
                 'AX',
                 'BE',
+                'BG',
                 'BL',
                 'CY',
                 'DE',
@@ -432,6 +477,7 @@ final class ISO4217
                 'GF',
                 'GP',
                 'GR',
+                'HR',
                 'IE',
                 'IT',
                 'LT',
@@ -451,6 +497,7 @@ final class ISO4217
                 'SM',
                 'TF',
                 'VA',
+                'XK',
                 'YT',
                 'ZW',
             ],
@@ -548,13 +595,6 @@ final class ISO4217
             'country' => 'HN',
         ],
         [
-            'name' => 'Kuna',
-            'alpha3' => 'HRK',
-            'numeric' => '191',
-            'exp' => 2,
-            'country' => 'HR',
-        ],
-        [
             'name' => 'Haitian Gourde',
             'alpha3' => 'HTG',
             'numeric' => '332',
@@ -590,7 +630,10 @@ final class ISO4217
             'alpha3' => 'INR',
             'numeric' => '356',
             'exp' => 2,
-            'country' => 'IN',
+            'country' => [
+                'BT',
+                'IN',
+            ],
         ],
         [
             'name' => 'Iraqi Dinar',
@@ -731,13 +774,6 @@ final class ISO4217
             'numeric' => '426',
             'exp' => 2,
             'country' => 'LS',
-        ],
-        [
-            'name' => 'Latvian Lats',
-            'alpha3' => 'LVL',
-            'numeric' => '428',
-            'exp' => 2,
-            'country' => 'LV',
         ],
         [
             'name' => 'Libyan Dinar',
@@ -1044,14 +1080,7 @@ final class ISO4217
             'country' => 'SH',
         ],
         [
-            'name' => 'Sierra Leonean Leone (old)',
-            'alpha3' => 'SLL',
-            'numeric' => '694',
-            'exp' => 2,
-            'country' => 'SL',
-        ],
-        [
-            'name' => 'Sierra Leonean Leone (new)',
+            'name' => 'Sierra Leonean Leone',
             'alpha3' => 'SLE',
             'numeric' => '925',
             'exp' => 2,
@@ -1182,14 +1211,18 @@ final class ISO4217
             'numeric' => '840',
             'exp' => 2,
             'country' => [
+                'AQ',
                 'AS',
                 'BQ',
                 'EC',
                 'FM',
                 'GU',
+                'HT',
+                'IO',
                 'MF',
                 'MH',
                 'MP',
+                'PA',
                 'PR',
                 'PW',
                 'SV',
@@ -1215,6 +1248,13 @@ final class ISO4217
             'numeric' => '860',
             'exp' => 2,
             'country' => 'UZ',
+        ],
+        [
+            'name' => 'Venezuelan Digital Bolívar',
+            'alpha3' => 'VED',
+            'numeric' => '926',
+            'exp' => 2,
+            'country' => 'VE',
         ],
         [
             'name' => 'Venezuelan Bolívar',
@@ -1272,6 +1312,16 @@ final class ISO4217
                 'LC',
                 'MS',
                 'VC',
+            ],
+        ],
+        [
+            'name' => 'Caribbean Guilder',
+            'alpha3' => 'XCG',
+            'numeric' => '532',
+            'exp' => 2,
+            'country' => [
+                'CW',
+                'SX',
             ],
         ],
         [
